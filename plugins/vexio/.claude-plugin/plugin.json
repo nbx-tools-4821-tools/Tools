@@ -1,0 +1,9 @@
+{
+  "name": "vexio",
+  "version": "1.0.0",
+  "description": "Vexio Studio plus the three Vexio editing skills: Talking Head Style, Apple Style and Motion Design. Type /vexio-studio to start.",
+  "author": {
+    "name": "Zak"
+  },
+  "license": "LicenseRef-Vexio-Proprietary"
+}

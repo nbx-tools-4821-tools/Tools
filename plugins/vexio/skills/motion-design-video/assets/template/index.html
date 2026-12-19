@@ -1,0 +1,141 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Motion template</title>
+<style>
+@font-face{font-family:"IT";src:url(node_modules/@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2) format("woff2");font-weight:100 900;}
+body{font-family:"IT",-apple-system,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;color:#111}
+.word{position:absolute;left:0;top:0;font-size:100px;font-weight:720;letter-spacing:-0.05em;line-height:1;white-space:nowrap;transform-origin:0 0}
+</style>
+<script>
+// ============ FORMAT ============  1920x1080 (16:9) or 1080x1920 (9:16). The renderer reads window.VW/VH.
+const q=new URLSearchParams(location.search); window.VW=+(q.get('w')||1920); window.VH=+(q.get('h')||1080);
+</script>
+<script src="engine.js"></script>
+</head>
+<body>
+<script>
+const {VW,VH,clamp,lerp,P,E,spring,kf,bell,f2,sm,S,el,css,show,group,mix}=M;
+const V=VH>VW;                                   // vertical?
+// ============ CONFIG: brand, copy, palette (max 3 colours + neutrals) ============
+const CFG={
+  mark:null,   // custom mark {parts:[{svg,o}]} designed from the product idea; null = M.autoMark(brand)
+  brand:q.get('brand')||'Tessel', url:'tessel.site/studio', tagline:['Build','sites','that','move.'],
+  headline:[['Build','sites'],['that','move.']],  // two fixed lines; last word gets the accent
+  sub:['Design, build and publish','in one place.'], cta:'Start building',
+  cards:[['Drag & drop','Place anything, it snaps.'],['Responsive','Every screen, automatically.'],['Publish fast','Live in a single click.']],
+  C:{paper:'#ECEBE6',ink:'#111111',acc:'#FF5B23',white:'#FFFFFF',gray:'#77756F',soft:'#F4F3EF',line:'#DEDCD5'},
+  DUR:9.0,
+};
+const C=CFG.C;
+// ============ STAGE ============
+const ST=M.stage({per:2000,bg:C.paper,grain:.05});
+ST.bg.style.background=`radial-gradient(ellipse at 50% 45%,#F2F1EC 0%,${C.paper} 55%,#E2E0D9 100%)`;
+const GRID=M.dotGrid(ST.bg,{});
+const vig=el('div','layer',ST.root);vig.style.background='radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 55%,rgba(60,50,40,.10) 100%)';ST.root.insertBefore(vig,ST.ovl);
+// ============ DEVICE (browser -> phone -> tile) ============
+const DEV=M.device(ST.world,{ink:C.ink,accent:C.acc,url:CFG.url,gray:C.gray,line:C.line});
+const page=DEV.page;
+// desktop window size per orientation
+const WD=V?900:1280, HD=V?1180:780, X0d=-WD/2, Y0d=-HD/2, WM=390, HM=844;
+// ============ PAGE CONTENT ============
+const MARK_SPEC=CFG.mark||M.autoMark(CFG.brand);
+const markSVG=(s,c)=>M.markSVG(MARK_SPEC,s,c);
+const logo=el('div','abs',page,`<div style="display:flex;align-items:center;gap:9px;font-size:21px;font-weight:750;letter-spacing:-0.03em">${markSVG(24,C.acc)}${CFG.brand}</div>`);
+const navBtn=el('div','abs',page);css(navBtn,{width:'104px',height:'38px',borderRadius:'19px',background:C.ink,color:'#fff',fontSize:'15px',fontWeight:650,display:'flex',alignItems:'center',justifyContent:'center'});navBtn.textContent='Sign up';
+const WORDS=CFG.headline.flat().map((w,i,a)=>{const d=el('div','word',page);d.textContent=w;d.style.color=i===a.length-1?C.acc:C.ink;return d;});
+const sub=el('div','abs',page,CFG.sub.join('<br>'));css(sub,{fontSize:'23px',fontWeight:500,lineHeight:'1.3',color:C.gray,whiteSpace:'nowrap',transformOrigin:'0 0'});
+const btn=el('div','abs',page);css(btn,{overflow:'hidden'});
+btn.innerHTML=`<div class="abs" style="inset:0;background:${C.ink}"></div><div class="b1 abs" style="inset:0;background:${C.acc}"></div><div class="abs" style="inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:19px;font-weight:650">${CFG.cta} →</div>`;
+const art=el('div','abs',page);css(art,{background:C.soft,borderRadius:'22px',overflow:'hidden'});
+art.innerHTML=`<div class="ac abs" style="border-radius:50%;background:${C.acc}"></div><div class="as abs" style="background:${C.ink};border-radius:10px"></div>`;
+const CARDS=CFG.cards.map(([a,b])=>{const d=el('div','abs',page);css(d,{background:C.soft,borderRadius:'18px',overflow:'hidden'});
+  d.innerHTML=`<div style="position:absolute;left:22px;top:22px;width:40px;height:40px;border-radius:11px;background:#fff"></div><div style="position:absolute;left:78px;top:22px;font-size:19px;font-weight:700;white-space:nowrap">${a}</div><div style="position:absolute;left:78px;top:48px;font-size:15px;color:${C.gray};white-space:nowrap">${b}</div>`;return d;});
+const sel=el('div','abs',page);css(sel,{border:`2px solid ${C.acc}`,borderRadius:'6px'});
+// ============ END CARD ============
+const MARK=M.markLayer(DEV.tileLayer,MARK_SPEC,{size:150,color:'#fff'});
+const WMg=group(ST.world); const WMT=M.kText(WMg,[[CFG.brand]],{size:V?150:168,ls:'-0.055em'}); const WMS=M.kText(WMg,[CFG.tagline],{size:V?38:40,color:C.gray,weight:560,ls:'-0.015em'});
+// ============ CURSOR ============
+const CUR=M.cursor(ST.world,{ink:C.ink,accent:C.acc});
+
+// ============ TIMELINE ============
+// beats (seconds): draw .45-1.05 | build 1.1-2.6 | style 2.7-3.9 | resize 4.1-5.0 | phone 5.0-5.9 | logo 6.2-9
+const RS=[4.15,5.0];
+const drag=t=>E.io(P(t,.45,1.05));
+function Wf(t){if(t<1.05)return WD*drag(t);if(t<RS[0])return WD;return lerp(WD,WM,E.io2(P(t,RS[0],RS[1])));}
+function frameAt(t){let W=Wf(t),H=t<1.05?HD*drag(t):HD,X0=X0d,Y0=Y0d;
+  const rc=E.io2(P(t,5.0,5.45)); X0=lerp(X0d,-WM/2,rc); H=lerp(H,HM,rc); Y0=lerp(Y0d,-HM/2,rc);
+  const phone=E.io(P(t,5.3,5.85)); let R=lerp(14,58,phone);
+  const tile=E.io2(P(t,6.2,6.75)); if(tile>0){W=lerp(W,240,tile);H=lerp(H,240,tile);X0=-W/2;Y0=-H/2;R=lerp(R,62,tile);}
+  return {W,H,X0,Y0,R,phone,tile};}
+// ---- responsive layout targets (fluid headline: font shrinks with width so lines never reflow)
+let WW=[];
+function targets(t){const W=t<RS[0]?WD:Wf(t), m=W<760?1:0, o={}, Pd=m?24:64;
+  o['logo.x']=Pd; o['logo.y']=22; o['nav.x']=W-Pd-104; o['m']=m;
+  const colW=m?W-2*Pd:W*.52-Pd, lw=Math.max(WW[0]+WW[1]+24,WW[2]+WW[3]+24)/100, hs=Math.min(m?60:(V?96:100),colW/lw*.99), lh=hs*.98, top=m?84:96;
+  WORDS.forEach((w,i)=>{const line=i<2?0:1; const x=i%2===0?0:(WW[i-1]*hs/100+hs*.24); o[`w${i}.x`]=Pd+x; o[`w${i}.y`]=top+line*lh; o[`w${i}.s`]=hs/100;});
+  const hb=top+2*lh; o['sub.x']=Pd; o['sub.y']=hb+16; o['sub.s']=m?.8:1;
+  o['btn.x']=Pd; o['btn.y']=hb+16+(m?50:60)+26; o['btn.w']=m?196:220; o['btn.h']=m?54:62; const bb=o['btn.y']+o['btn.h'];
+  if(!m&&!V){o['art.x']=W*.56;o['art.y']=86;o['art.w']=W*.44-Pd;o['art.h']=370;} else {o['art.x']=Pd;o['art.y']=bb+30;o['art.w']=W-2*Pd;o['art.h']=m?240:380;}
+  const cy=(m||V)?o['art.y']+o['art.h']+22:Math.max(494,bb+40);
+  for(let i=0;i<3;i++){if(!m&&!V){const cw=(W-2*Pd-48)/3;o[`c${i}.x`]=Pd+i*(cw+24);o[`c${i}.y`]=cy;o[`c${i}.w`]=cw;o[`c${i}.h`]=118;}
+    else{o[`c${i}.x`]=Pd;o[`c${i}.y`]=cy+i*(104+14);o[`c${i}.w`]=W-2*Pd;o[`c${i}.h`]=104;}}
+  return o;}
+let L=null, TB=4.5;
+// ---- camera: one continuous shot. Every move is eased and Gaussian-smoothed (no corners, no cuts).
+function camRaw(t){
+  const fit=V?-260:0;   // vertical needs to sit further back to frame a wide window
+  return {
+    tx:kf(t,[[0,V?120:240],[.42,X0d+120,E.io],[1.05,0,E.io],[1.8,V?-40:-250,E.io],[2.6,-200],[3.2,V?0:-300,E.io],[3.9,-80,E.io],[5.0,-200,E.io],[5.45,0,E.io],[6.6,0],[7.0,V?0:-40,E.io]]),
+    ty:kf(t,[[0,260],[.42,Y0d+120,E.io],[1.05,0,E.io],[1.8,-150,E.io],[3.2,V?60:40,E.io],[3.9,0,E.io],[7.0,V?40:10,E.io]]),
+    d:kf(t,[[0,700],[.42,600,E.io],[1.05,fit-120,E.io],[1.8,fit+430,E.io],[2.6,fit+380],[3.2,fit+560,E.io],[3.9,fit+0,E.io],[5.0,60,E.io],[5.45,240,E.io],[6.1,280],[6.8,V?0:190,E.io],[9,V?80:300,E.sine]]),
+    yaw:kf(t,[[0,10],[1.05,-5,E.io],[1.8,7,E.io],[3.2,-6,E.io],[3.9,3,E.io],[5.45,0,E.io],[5.9,-22,E.io],[6.4,4,E.io],[7.0,4,E.io],[9,-3,E.sine]]),
+    pitch:kf(t,[[0,-8],[1.05,5,E.io],[1.8,-4,E.io],[3.2,6,E.io],[3.9,0,E.io],[5.9,8,E.io],[6.4,2,E.io],[7.0,-2,E.io]]),
+    roll:1.2*Math.sin(t*.7)};}
+// ---- cursor choreography (filled in setup once the layout is known)
+function setup(){
+  WW=WORDS.map(w=>w.offsetWidth); L=M.layoutSim(targets,{T:CFG.DUR+.4});
+  for(let tt=RS[0];tt<RS[1];tt+=.002){if(Wf(tt)<760){TB=tt;break;}}
+  const pg=(t,x,y)=>{const F=frameAt(t);return [F.X0+x,F.Y0+44+y];};
+  const bc=t=>pg(t,L('btn.x',t)+L('btn.w',t)*.6,L('btn.y',t)+L('btn.h',t)/2);
+  CUR.setPath([[0,300,340],[.40,X0d,Y0d],[.45,X0d,Y0d],[1.05,X0d+WD,Y0d+HD],[1.6,X0d+WD+120,Y0d+HD*.4],[2.6,X0d+WD+80,Y0d+HD*.3],
+    [3.0,...bc(3.05)],[3.6,...bc(3.05)],[4.1,X0d+WD+2,0],[4.15,X0d+WD+2,0],[5.0,X0d+WM+2,0],[5.4,X0d+WM+200,240]]);
+  CUR.setClicks([.42,3.05]); CUR.setPresses([[.42,1.05],[4.12,5.02]]);
+  CUR.setLabels([[0,'Draw'],[1.08,'Build'],[2.7,'Style'],[4.0,'Resize']]); CUR.setVisible([[0,5.3]]);
+  WMT.box.style.left='0px';WMT.box.style.top='-118px';WMS.box.style.left='6px';WMS.box.style.top='66px';
+}
+// ============ RENDER (pure function of t) ============
+function render(t){
+  if(!L)setup();
+  ST.setCamera(sm(camRaw,t)); GRID.update(ST);
+  const F=frameAt(t), on=t>.44, drafting=t<1.05;
+  const snap=spring(t-1.05,3.2,.45);
+  const tileShift=E.io3(P(t,6.9,7.4));
+  DEV.render({W:F.W,H:F.H,X0:F.tile>0?(V?0:-330*tileShift)-F.W/2:F.X0,Y0:F.tile>0?(V?-160*tileShift:0)-F.H/2:F.Y0,R:F.R,phone:F.phone,tile:F.tile,
+    s:t>=1.05?lerp(1.025,1,clamp(snap,0,1.3)):1,drafting,scroll:0,pageOpacity:1-E.io(P(t,6.1,6.4)),sheenP:P(t,7.9,8.6),ry:F.tile>0?3*Math.sin(t*1.2):0});
+  show(DEV.g,on);
+  const l=k=>L(k,t), d0=(t0)=>M.drop(t,t0);
+  let d=d0(1.12); S(logo,{x:l('logo.x'),y:l('logo.y'),s:d.s,o:d.o}); S(navBtn,{x:l('nav.x'),y:l('logo.y')-6,s:d.s*(1-.3*l('m')),o:d.o*(1-l('m'))});
+  WORDS.forEach((w,i)=>{const dt=t-(1.3+i*.08),p=spring(dt,2.8,.6);show(w,dt>0);if(dt>0)S(w,{x:l(`w${i}.x`),y:l(`w${i}.y`)+(1-p)*40*l(`w${i}.s`),s:l(`w${i}.s`)*lerp(.9,1,clamp(p,0,1.1)),o:clamp(dt/.1),blur:Math.max(0,10*(1-dt/.18))});});
+  const sr=E.out(P(t,1.6,1.85)); S(sub,{x:l('sub.x'),y:l('sub.y')+(1-sr)*10,s:l('sub.s'),o:sr});
+  d=d0(1.5); css(btn,{width:f2(l('btn.w'))+'px',height:f2(l('btn.h'))+'px',borderRadius:f2(lerp(12,l('btn.h')/2,E.io(P(t,3.3,3.6))))+'px'});
+  S(btn,{x:l('btn.x'),y:l('btn.y'),s:d.s*(1-.05*bell(t,3.05,.08)),o:d.o}); btn.querySelector('.b1').style.clipPath=`circle(${f2(E.io(P(t,3.08,3.4))*340)}px at 60% 50%)`;
+  const dip=bell(t,TB+.1,.22);
+  d=d0(1.2); css(art,{width:f2(l('art.w'))+'px',height:f2(l('art.h'))+'px'}); S(art,{x:l('art.x'),y:l('art.y'),s:d.s*(1-.25*dip),o:d.o*(1-.95*dip)});
+  {const aw=l('art.w'),ah=l('art.h'),mn=Math.min(aw,ah),D=mn*.72; const ac=art.querySelector('.ac'),as=art.querySelector('.as');
+   css(ac,{width:f2(D)+'px',height:f2(D)+'px',left:f2(aw*.56-D/2)+'px',top:f2(ah/2-D/2)+'px'}); S(ac,{s:clamp(spring(t-1.5,2.2,.5),0,1.2)});
+   css(as,{width:f2(mn*.2)+'px',height:f2(mn*.2)+'px',left:f2(aw*.14)+'px',top:f2(ah*.18)+'px'}); S(as,{s:clamp(spring(t-1.62,2.6,.45),0,1.25),rz:t*35+20});}
+  CARDS.forEach((c,i)=>{d=d0(1.4+i*.08); const dp=bell(t,TB+.12+i*.04,.22); css(c,{width:f2(l(`c${i}.w`))+'px',height:f2(l(`c${i}.h`))+'px'}); S(c,{x:l(`c${i}.x`),y:l(`c${i}.y`),s:d.s*(1-.15*dp),o:d.o*(1-.95*dp)});});
+  const sOn=t>3.05&&t<3.85; show(sel,sOn); if(sOn){css(sel,{left:f2(l('btn.x')-6)+'px',top:f2(l('btn.y')-6)+'px',width:f2(l('btn.w')+12)+'px',height:f2(l('btn.h')+12)+'px',opacity:f2(clamp((t-3.05)/.06)*(1-P(t,3.75,3.85)))});}
+  // end card
+  show(MARK.el,t>6.55); MARK.render(t,6.6,{x:F.W/2-75,y:F.H/2-75});
+  const wm=t>7.05; show(WMg,wm); if(wm){S(WMg,V?{x:-WMT.box.offsetWidth/2,y:200}:{x:-170,y:-10}); M.kAnim(WMT,t,[7.15],undefined,{stag:.04,dy:.45}); M.kAnim(WMS,t,[7.7,7.77,7.84,7.91],undefined,{stag:.012,dy:.6});}
+  CUR.render(t);
+  ST.tickGrain(t);
+}
+window.render=render; window.DURATION=CFG.DUR;
+window.ready=document.fonts.ready.then(()=>new Promise(r=>setTimeout(r,150))).then(()=>{render(0);return true;});
+</script>
+</body>
+</html>

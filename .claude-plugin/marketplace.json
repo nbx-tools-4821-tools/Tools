@@ -1,0 +1,15 @@
+{
+  "name": "vexio",
+  "owner": { "name": "Zak" },
+  "metadata": {
+    "description": "Vexio Pro: the editing skills and Vexio Studio for making videos with Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "vexio",
+      "source": "./plugins/vexio",
+      "description": "Vexio Studio plus the three Vexio editing skills: Talking Head Style, Apple Style and Motion Design.",
+      "version": "1.0.0"
+    }
+  ]
+}

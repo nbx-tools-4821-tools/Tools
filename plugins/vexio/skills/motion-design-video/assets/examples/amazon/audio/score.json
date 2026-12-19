@@ -1,0 +1,7 @@
+{"duration": 34, "bpm": 116, "hook": {"end": 1.18, "chord": "F"},
+ "sections": [{"from": 1.18, "to": 10.62, "style": "pluck", "chords": ["F","Am","Dm","Bb"]},
+   {"from": 10.62, "to": 19.0, "style": "arp", "chords": ["Dm","Bb","F","C"]},
+   {"from": 20.98, "to": 29.3, "style": "halftime", "chords": ["Bb","C","Am","Dm"]}],
+ "hits": [1.18, 10.62, 19.0], "risers": [[10.62, 0.55], [19.0, 1.2], [29.3, 1.4]],
+ "pauses": [{"t": 19.0, "dur": 2.0, "chord": "F", "bells": [77, 81, 84, 89]}],
+ "breakdown": {"from": 29.25, "to": 30.62, "chord": "Gm"}, "finale": {"t": 30.62, "chord": "F"}}

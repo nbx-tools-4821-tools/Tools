@@ -1,0 +1,263 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Continuity Drag</title>
+<style>
+@font-face{font-family:"IT";src:url(node_modules/@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2) format("woff2");font-weight:100 900;}
+body{font-family:"IT",-apple-system,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;color:#F5F5F7}
+.tl{transform-origin:0 0}
+.face{backface-visibility:hidden}
+.ic{position:relative;border-radius:22%;overflow:hidden;flex:none}
+.ic>*{position:absolute}
+</style>
+<script>const q=new URLSearchParams(location.search); window.VW=+(q.get('w')||1920); window.VH=+(q.get('h')||1080);</script>
+<script src="engine.js"></script>
+</head>
+<body>
+<script>
+const {clamp,lerp,P,E,spring,kf,bell,f2,sm,S,el,css,show,group,mix,tf}=M;
+const DUR=14.8;
+const C={text:'#F5F5F7',acc:'#FFD60A',gray:'#8E8E93',ed:'#1E1E1E',side:'#2B2B2D',list:'#252527',line:'#3A3A3C'};
+const APPLE='<path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/>';
+const appleSVG=(s,c,extra='')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${c}" ${extra}>${APPLE}</svg>`;
+// ---------- Apple-style app icons (simplified) ----------
+function icon(n,s){const R=`width:${s}px;height:${s}px`;const g=(a,b)=>`linear-gradient(180deg,${a},${b})`;
+  const I={
+  finder:`<div class="ic" style="${R};background:linear-gradient(90deg,#1C8CFF 50%,#E9F3FF 50%)"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><path d="M30 6 C26 22 26 34 30 54" stroke="#0A2A55" stroke-width="2.4" fill="none"/><rect x="18" y="20" width="3" height="8" rx="1.5" fill="#0A2A55"/><rect x="40" y="20" width="3" height="8" rx="1.5" fill="#0A2A55"/><path d="M15 38 Q30 48 45 38" stroke="#0A2A55" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></div>`,
+  safari:`<div class="ic" style="${R};background:#F2F2F7"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><circle cx="30" cy="30" r="23" fill="url(#sf)"/><defs><radialGradient id="sf"><stop offset="0" stop-color="#59C8FF"/><stop offset="1" stop-color="#1A74E8"/></radialGradient></defs><path d="M30 30 L42 18 L33 33Z" fill="#FF3B30"/><path d="M30 30 L18 42 L27 27Z" fill="#fff"/></svg></div>`,
+  messages:`<div class="ic" style="${R};background:${g('#66E07A','#20B93D')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><ellipse cx="30" cy="28" rx="19" ry="15" fill="#fff"/><path d="M17 38 L13 46 L24 41Z" fill="#fff"/></svg></div>`,
+  mail:`<div class="ic" style="${R};background:${g('#3FB2FF','#1468F0')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><rect x="12" y="18" width="36" height="25" rx="4" fill="#fff"/><path d="M13 20 L30 33 L47 20" stroke="#1E7CF5" stroke-width="2.4" fill="none"/></svg></div>`,
+  photos:`<div class="ic" style="${R};background:#fff"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%">${['#FF9500','#FFCC00','#A3D936','#34C759','#32ADE6','#5856D6','#AF52DE','#FF2D55'].map((c,i)=>`<ellipse cx="30" cy="18" rx="6.5" ry="11" fill="${c}" opacity=".85" transform="rotate(${i*45} 30 30)"/>`).join('')}</svg></div>`,
+  notes:`<div class="ic" style="${R};background:#fff"><div style="left:0;right:0;top:0;height:28%;background:${g('#FFDD45','#FFC800')}"></div>${[44,58,72].map(y=>`<div style="left:14%;right:14%;top:${y}%;height:3%;background:#C9C9CE;border-radius:2px"></div>`).join('')}</div>`,
+  music:`<div class="ic" style="${R};background:${g('#FF5B7A','#FA233B')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><path d="M25 40 V18 L42 14 V36" stroke="#fff" stroke-width="3.4" fill="none"/><circle cx="21" cy="41" r="5" fill="#fff"/><circle cx="38" cy="37" r="5" fill="#fff"/></svg></div>`,
+  settings:`<div class="ic" style="${R};background:${g('#9A9AA0','#6E6E74')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><g fill="#3A3A3E">${[...Array(12)].map((_,i)=>`<rect x="28" y="9" width="4" height="9" rx="1.5" transform="rotate(${i*30} 30 30)"/>`).join('')}</g><circle cx="30" cy="30" r="15" fill="#3A3A3E"/><circle cx="30" cy="30" r="9" fill="#B8B8BE"/><circle cx="30" cy="30" r="4" fill="#3A3A3E"/></svg></div>`,
+  camera:`<div class="ic" style="${R};background:${g('#D6D6DB','#A4A4AA')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><rect x="10" y="20" width="40" height="26" rx="6" fill="#2C2C2E"/><circle cx="30" cy="33" r="9" fill="#5A5A60"/><circle cx="30" cy="33" r="5" fill="#1C1C1E"/><rect x="22" y="15" width="12" height="6" rx="2" fill="#2C2C2E"/></svg></div>`,
+  weather:`<div class="ic" style="${R};background:${g('#3C8EF0','#1E5FCB')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><circle cx="25" cy="24" r="9" fill="#FFD60A"/><path d="M20 42 h22 a7 7 0 0 0 -2-13 a10 10 0 0 0 -19 3 a5 5 0 0 0 -1 10z" fill="#fff"/></svg></div>`,
+  maps:`<div class="ic" style="${R};background:linear-gradient(135deg,#7ED67E 0 50%,#F4EFE2 50%)"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><path d="M0 44 L60 14" stroke="#F7B500" stroke-width="7"/><path d="M0 44 L60 14" stroke="#fff" stroke-width="2"/><circle cx="36" cy="24" r="6" fill="#0A84FF" stroke="#fff" stroke-width="2"/></svg></div>`,
+  clock:`<div class="ic" style="${R};background:#1C1C1E"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><circle cx="30" cy="30" r="21" fill="#fff"/><path d="M30 30 V15 M30 30 L40 34" stroke="#1C1C1E" stroke-width="2.6" stroke-linecap="round"/><path d="M30 30 L22 44" stroke="#FF9500" stroke-width="1.6"/></svg></div>`,
+  calendar:`<div class="ic" style="${R};background:#fff"><div style="left:0;right:0;top:12%;text-align:center;font-size:${s*.17}px;font-weight:700;color:#FF3B30">SAT</div><div style="left:0;right:0;top:30%;text-align:center;font-size:${s*.48}px;font-weight:300;color:#1C1C1E;line-height:1">4</div></div>`,
+  appstore:`<div class="ic" style="${R};background:${g('#22B8FF','#1572F0')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><path d="M22 42 L35 18 M38 42 L25 18 M17 36 H43" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg></div>`,
+  wallet:`<div class="ic" style="${R};background:#1C1C1E"><div style="left:16%;right:16%;top:22%;height:16%;border-radius:4px;background:#34C759"></div><div style="left:16%;right:16%;top:34%;height:16%;border-radius:4px;background:#FF9500"></div><div style="left:16%;right:16%;top:46%;height:16%;border-radius:4px;background:#0A84FF"></div><div style="left:12%;right:12%;top:56%;height:26%;border-radius:5px;background:#3A3A3C"></div></div>`,
+  fitness:`<div class="ic" style="${R};background:#000"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><circle cx="30" cy="30" r="19" fill="none" stroke="#FA114F" stroke-width="6" stroke-dasharray="100 200" transform="rotate(-90 30 30)" stroke-linecap="round"/><circle cx="30" cy="30" r="12" fill="none" stroke="#A6FF00" stroke-width="6" stroke-dasharray="58 200" transform="rotate(-90 30 30)" stroke-linecap="round"/><circle cx="30" cy="30" r="5" fill="none" stroke="#00F0FF" stroke-width="5"/></svg></div>`,
+  trash:`<div class="ic" style="${R};background:rgba(255,255,255,.12)"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><path d="M19 20 H41 L38 47 H22Z" fill="none" stroke="#E5E5EA" stroke-width="2.4"/><path d="M16 20 H44 M26 16 H34" stroke="#E5E5EA" stroke-width="2.4" stroke-linecap="round"/></svg></div>`,
+  phone:`<div class="ic" style="${R};background:${g('#66E07A','#20B93D')}"><svg viewBox="0 0 60 60" style="inset:0;width:100%;height:100%"><path d="M20 15 L26 15 L29 23 L25 26 Q28 33 34 35 L37 31 L45 34 L45 40 Q44 46 37 45 Q19 41 15 22 Q15 15 20 15Z" fill="#fff"/></svg></div>`,
+  };return I[n];}
+// ---------- stage ----------
+const ST=M.stage({per:2200,bg:'#000',grain:.04,grainBlend:'overlay'});
+ST.bg.style.background='radial-gradient(ellipse at 50% 55%,#121214 0%,#050506 55%,#000 100%)';
+const floorGlow=el('div','abs',ST.bg);css(floorGlow,{left:0,top:0,width:'2600px',height:'700px',borderRadius:'50%',background:'radial-gradient(ellipse,rgba(255,255,255,.07) 0%,rgba(255,255,255,.02) 40%,rgba(0,0,0,0) 70%)'});
+const shMac=el('div','abs',ST.bg);css(shMac,{left:0,top:0,width:'1700px',height:'420px',borderRadius:'50%',background:'radial-gradient(ellipse,rgba(0,0,0,.9) 0%,rgba(0,0,0,0) 70%)'});
+const shPh=el('div','abs',ST.bg);css(shPh,{left:0,top:0,width:'520px',height:'160px',borderRadius:'50%',background:'radial-gradient(ellipse,rgba(0,0,0,.9) 0%,rgba(0,0,0,0) 70%)'});
+const W0=ST.world;
+
+// ================= MacBook (space black) =================
+const MX=-150, HY=330, TH=10, THR=TH*Math.PI/180;
+// deck
+const DECKG=group(W0);
+const keyRows=[[14,30],[14,58],[14,58],[13,58],[12,58],[10,58]];
+let keysHTML='';{let y=60;keyRows.forEach(([n,h],r)=>{const gap=8, w=(1000-(n-1)*gap)/n; for(let i=0;i<n;i++){const ww=(r===5&&i===4)?w*3+gap*2:w; if(r===5&&(i===5||i===6))continue; keysHTML+=`<i style="position:absolute;left:${(170+i*(w+gap)).toFixed(1)}px;top:${y}px;width:${ww.toFixed(1)}px;height:${h}px;border-radius:7px;background:#0D0D0F;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)"></i>`;} y+=h+8;});}
+const deck=M.slab(DECKG,{w:1340,h:880,r:36,depth:18,n:5,rim:k=>mix([84,84,90],[34,34,38],k),back:'#18181A',
+  fs:{background:'linear-gradient(180deg,#2C2D31 0%,#27282B 100%)',boxShadow:'inset 0 0 0 1.5px rgba(255,255,255,.07)'},
+  front:`<div style="position:absolute;left:0;right:0;top:0;height:22px;background:linear-gradient(180deg,#141416,#202124)"></div>${keysHTML}
+   <div style="position:absolute;left:460px;top:520px;width:420px;height:300px;border-radius:18px;background:#2F3034;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.07)"></div>
+   <div style="position:absolute;left:520px;top:0;width:300px;height:10px;border-radius:0 0 10px 10px;background:#111"></div>`});
+DECKG.style.transform=tf({x:MX,y:HY+17,z:440,rx:90});
+// lid
+const LIDG=group(W0); LIDG.style.transform=tf({x:MX,y:HY,z:0,rx:TH});
+for(let i=0;i<5;i++){const d=el('div','',LIDG);css(d,{left:'-670px',top:'-860px',width:'1340px',height:'860px',borderRadius:'32px 32px 14px 14px',border:`3px solid ${mix([84,84,90],[40,40,44],i/4)}`,transform:`translateZ(${f2(5-(i+.5)*2)}px)`});}
+const lidBack=el('div','face',LIDG);css(lidBack,{left:'-670px',top:'-860px',width:'1340px',height:'860px',borderRadius:'32px 32px 14px 14px',transform:'translateZ(-5px) rotateY(180deg)',
+  background:'linear-gradient(160deg,#34353A 0%,#25262A 50%,#1C1D20 100%)',display:'flex',alignItems:'center',justifyContent:'center'});
+lidBack.innerHTML=`<div class="lb" style="position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,0) 35%,rgba(255,255,255,.10) 48%,rgba(255,255,255,0) 60%);background-size:300% 100%"></div>${appleSVG(170,'#3E3F44','style="position:relative;filter:drop-shadow(0 0 1px rgba(255,255,255,.25))"')}`;
+const lidFront=el('div','face',LIDG);css(lidFront,{left:'-670px',top:'-860px',width:'1340px',height:'860px',borderRadius:'32px 32px 14px 14px',transform:'translateZ(5px)',background:'#050506',boxShadow:'inset 0 0 0 2px #2A2A2E'});
+const SCR=el('div','abs',lidFront);css(SCR,{left:'30px',top:'30px',width:'1280px',height:'800px',borderRadius:'12px',overflow:'hidden',background:'#070A1A'});
+SCR.innerHTML=`<div style="position:absolute;inset:0;background:radial-gradient(120% 80% at 15% 115%,#2D5BFF 0%,rgba(45,91,255,0) 55%),radial-gradient(80% 70% at 90% -5%,#7B3BFF 0%,rgba(123,59,255,0) 60%),radial-gradient(60% 55% at 62% 62%,#0FA3B1 0%,rgba(15,163,177,0) 62%),radial-gradient(50% 40% at 35% 30%,#E0457B 0%,rgba(224,69,123,0) 60%),#070A1A"></div>
+ <div class="wallwave" style="position:absolute;left:-200px;top:300px;width:1700px;height:700px;border-radius:50%;border-top:60px solid rgba(255,255,255,.05);transform:rotate(-8deg)"></div>
+ <div style="position:absolute;left:0;right:0;top:0;height:30px;background:rgba(10,10,20,.35);backdrop-filter:blur(10px);display:flex;align-items:center;gap:20px;padding:0 18px;font-size:14px;color:#F2F2F7">
+  ${appleSVG(15,'#F2F2F7')}<b style="font-weight:760">Notes</b>${['File','Edit','Format','View','Window','Help'].map(x=>`<span style="font-weight:500">${x}</span>`).join('')}
+  <span style="margin-left:auto;display:flex;gap:16px;align-items:center;font-weight:500"><svg width="24" height="12"><rect x=".5" y=".5" width="20" height="11" rx="3" fill="none" stroke="#F2F2F7" opacity=".5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.5" fill="#F2F2F7"/></svg><svg width="16" height="12" viewBox="0 0 24 18"><path d="M2 6a15 15 0 0 1 20 0M5.5 9.5a10 10 0 0 1 13 0M9 13a5 5 0 0 1 6 0" stroke="#F2F2F7" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" stroke="#F2F2F7" stroke-width="2.6" fill="none"/><path d="M15 15l6 6" stroke="#F2F2F7" stroke-width="2.6" stroke-linecap="round"/></svg>Sat Apr 4&nbsp;&nbsp;9:41 AM</span></div>
+ <div class="bgwin" style="position:absolute;left:80px;top:70px;width:640px;height:420px;border-radius:12px;background:#1C1C1E;box-shadow:0 30px 60px rgba(0,0,0,.5);overflow:hidden;opacity:.9">
+  <div style="height:40px;background:#2A2A2C;display:flex;align-items:center;gap:8px;padding:0 14px">${['#FF5F57','#FEBC2E','#28C840'].map(c=>`<i style="display:block;width:12px;height:12px;border-radius:50%;background:${c}"></i>`).join('')}<div style="margin-left:110px;width:300px;height:24px;border-radius:7px;background:#3A3A3C;font-size:12px;color:#AEAEB2;display:flex;align-items:center;justify-content:center">apple.com</div></div>
+  <div style="position:absolute;left:0;right:0;top:40px;bottom:0;background:#000;text-align:center"><div style="margin-top:34px;font-size:34px;font-weight:700;letter-spacing:-0.02em">iPhone</div><div style="font-size:14px;color:#AEAEB2">Hello, Apple Intelligence.</div></div></div>
+ <div class="banner" style="position:absolute;right:14px;top:36px;width:360px;height:66px;border-radius:18px;background:rgba(40,40,44,.92);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 20px 40px rgba(0,0,0,.5)"><div style="position:absolute;inset:0;display:flex;align-items:center;gap:12px;padding:0 14px">
+  ${icon('notes',38)}<div style="flex:1"><div style="font-size:14px;font-weight:700;display:flex;justify-content:space-between">Notes<span style="font-weight:500;color:#AEAEB2">now</span></div><div style="font-size:13px;color:#D1D1D6;margin-top:2px">Continued from iPhone</div></div></div></div>
+ <div style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);height:78px;padding:0 10px;border-radius:24px;background:rgba(60,60,70,.42);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);display:flex;align-items:center;gap:9px">
+  ${['finder','safari','messages','mail','photos','notes','music','calendar','settings'].map(n=>icon(n,58)).join('')}<div style="width:1px;height:52px;background:rgba(255,255,255,.25)"></div>${icon('trash',58)}</div>
+ <svg class="mcur" width="28" height="34" viewBox="0 0 34 40" style="position:absolute;left:0;top:0"><path d="M4 3 L4 31 L11.5 24.5 L16.5 36 L21.5 33.8 L16.6 22.6 L26.5 22.2 Z" fill="#000" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>`;
+const notch=el('div','abs',lidFront);css(notch,{left:'580px',top:'30px',width:'180px',height:'32px',borderRadius:'0 0 12px 12px',background:'#050506'});
+const lidGlare=el('div','abs',lidFront);css(lidGlare,{left:'30px',top:'30px',width:'1280px',height:'800px',borderRadius:'12px',background:'linear-gradient(120deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.06) 45%,rgba(255,255,255,0) 60%)',backgroundSize:'300% 100%',pointerEvents:'none'});
+const mcur=SCR.querySelector('.mcur'), banner=SCR.querySelector('.banner');
+// screen coords -> world
+function scrToWorld(sx,sy,lz=6.5){const lx=-640+sx, ly=-830+sy; return {x:MX+lx,y:HY+ly*Math.cos(THR)-lz*Math.sin(THR),z:ly*Math.sin(THR)+lz*Math.cos(THR)};}
+
+// ================= iPhone (titanium) =================
+const PX=1010, PS=.68, PRY=-22, PYc=HY+26-866*PS/2, PZ=250;
+const PHG=group(W0);
+for(let i=0;i<12;i++){const d=el('div','',PHG);const k=i/11;css(d,{left:'-205px',top:'-433px',width:'410px',height:'866px',borderRadius:'66px',border:`5px solid ${mix([70,68,66],[190,186,180],Math.exp(-Math.pow((k-.45)/.25,2)))}`,transform:`translateZ(${f2(16-(i+.5)*32/12)}px)`});}
+const plate=el('div','',PHG);css(plate,{left:'-200px',top:'-428px',width:'400px',height:'856px',borderRadius:'62px',background:'#0A0A0A'});
+const pBack=el('div','face',PHG);css(pBack,{left:'-205px',top:'-433px',width:'410px',height:'866px',borderRadius:'66px',transform:'translateZ(-17px) rotateY(180deg)',overflow:'hidden',background:'linear-gradient(160deg,#4B4A48 0%,#353432 50%,#262524 100%)'});
+pBack.innerHTML=`<div class="pb" style="position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,0) 35%,rgba(255,255,255,.12) 48%,rgba(255,255,255,0) 60%);background-size:300% 100%"></div>
+ <div style="position:absolute;left:24px;top:24px;width:176px;height:176px;border-radius:50px;background:linear-gradient(150deg,#55534F,#3A3936);box-shadow:inset 0 0 0 2px rgba(255,255,255,.08),0 10px 20px rgba(0,0,0,.4)">
+  ${[[16,16],[16,96],[94,56]].map(([x,y])=>`<i style="position:absolute;left:${x}px;top:${y}px;width:66px;height:66px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3E5468 0%,#0A0F15 45%,#000 70%);box-shadow:0 0 0 6px #2A2A2D,0 0 0 9px #57565A"></i>`).join('')}
+  <i style="position:absolute;left:120px;top:20px;width:22px;height:22px;border-radius:50%;background:#E8E1C4;opacity:.8"></i></div>
+ <div style="position:absolute;left:0;right:0;top:340px;text-align:center">${appleSVG(110,'#4E4D4B')}</div>`;
+const pFront=el('div','face',PHG);css(pFront,{left:'-205px',top:'-433px',width:'410px',height:'866px',borderRadius:'66px',transform:'translateZ(17px)',background:'#000',boxShadow:'inset 0 0 0 2px #6E6C68'});
+const HOME=el('div','abs',pFront);css(HOME,{left:'10px',top:'11px',width:'390px',height:'844px',borderRadius:'55px',overflow:'hidden',background:'radial-gradient(90% 60% at 20% 90%,#FF6A3D 0%,rgba(255,106,61,0) 55%),radial-gradient(80% 60% at 90% 30%,#7B3BFF 0%,rgba(123,59,255,0) 60%),linear-gradient(180deg,#1A1440,#0A0A18)'});
+const HICONS=['messages','calendar','photos','camera','mail','clock','weather','maps','notes','music','appstore','settings','wallet','fitness','safari','finder'];
+HOME.innerHTML=`<div style="position:absolute;left:26px;top:84px;width:338px;display:grid;grid-template-columns:repeat(4,64px);column-gap:26px;row-gap:30px">${HICONS.slice(0,16).map(n=>`<div style="text-align:center">${icon(n,64)}<div style="font-size:11px;margin-top:5px;color:#fff;white-space:nowrap">${{messages:'Messages',calendar:'Calendar',photos:'Photos',camera:'Camera',mail:'Mail',clock:'Clock',weather:'Weather',maps:'Maps',notes:'Notes',music:'Music',appstore:'App Store',settings:'Settings',wallet:'Wallet',fitness:'Fitness',safari:'Safari',finder:'Files'}[n]}</div></div>`).join('')}</div>
+ <div style="position:absolute;left:14px;right:14px;bottom:14px;height:96px;border-radius:34px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:space-around">${['phone','safari','messages','music'].map(n=>icon(n,64)).join('')}</div>`;
+const pOver=el('div','',PHG);css(pOver,{left:'-195px',top:'-422px',width:'390px',height:'60px',transform:'translateZ(23px)'});
+pOver.innerHTML=`<div style="position:absolute;left:50%;top:11px;width:124px;height:36px;margin-left:-62px;border-radius:18px;background:#000"></div><div style="position:absolute;left:38px;top:17px;font-size:17px;font-weight:650;color:#fff">9:41</div>
+ <div style="position:absolute;right:30px;top:20px;display:flex;gap:6px;align-items:center"><svg width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#fff"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#fff"/></svg><svg width="26" height="13"><rect x=".5" y=".5" width="22" height="12" rx="3.5" fill="none" stroke="#fff" opacity=".4"/><rect x="2.5" y="2.5" width="16" height="8" rx="2" fill="#fff"/></svg></div>`;
+[[-1,250,70],[-1,340,70],[-1,170,40],[1,290,110]].forEach(([sd,y,h])=>{const b=el('div','',PHG);css(b,{left:'-17px',top:f2(-433+y)+'px',width:'34px',height:h+'px',borderRadius:'6px',background:'linear-gradient(90deg,#5C5A57,#8A8782,#5C5A57)',transform:`translateX(${sd*209}px) rotateY(${sd*90}deg)`});});
+const pGlare=el('div','abs',pFront);css(pGlare,{left:'10px',top:'11px',width:'390px',height:'844px',borderRadius:'55px',background:'linear-gradient(115deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.08) 45%,rgba(255,255,255,0) 60%)',backgroundSize:'300% 100%',pointerEvents:'none'});
+PHG.style.transform=tf({x:PX,y:PYc,z:PZ,ry:PRY,s:PS});
+// note: M.tf scales x/y only, so local z offsets are NOT multiplied by the scale
+function phoneFace(dz=19.5){const a=PRY*Math.PI/180;return {x:PX+Math.sin(a)*dz,y:PYc,z:PZ+Math.cos(a)*dz};}
+
+// ================= Notes window (the hero object) =================
+const DEV=M.device(W0,{ink:C.text,accent:C.acc,page:C.ed,chrome:'#2A2A2C',line:'#3A3A3C',gray:C.gray,fg:C.text,bezel:'#000',urlBg:'#3A3A3C'});
+DEV.frame.style.backfaceVisibility='hidden';
+DEV.bar.querySelector('.url').style.display='none';
+DEV.bar.querySelectorAll('.dots i').forEach((d,i)=>d.style.background=['#FF5F57','#FEBC2E','#28C840'][i]);
+const tb=el('div','abs',DEV.bar);css(tb,{right:'16px',top:'11px',display:'flex',gap:'22px'});
+tb.innerHTML=['<rect x="4" y="5" width="16" height="14" rx="3" stroke="#AEAEB2" stroke-width="2" fill="none"/><path d="M12 9v6M9 12h6" stroke="#AEAEB2" stroke-width="2"/>','<path d="M5 19l4-1L19 8l-3-3L6 15z" stroke="#AEAEB2" stroke-width="2" fill="none" stroke-linejoin="round"/>','<path d="M12 4v11M8 8l4-4 4 4M6 13v6h12v-6" stroke="#AEAEB2" stroke-width="2" fill="none" stroke-linecap="round"/>','<circle cx="10" cy="10" r="6" stroke="#AEAEB2" stroke-width="2" fill="none"/><path d="M15 15l5 5" stroke="#AEAEB2" stroke-width="2"/>'].map(p=>`<svg width="22" height="22" viewBox="0 0 24 24">${p}</svg>`).join('');
+const page=DEV.page;
+const SIDE=el('div','abs',page);css(SIDE,{top:0,width:'220px',height:'760px',background:C.side});
+SIDE.innerHTML=`<div style="position:absolute;left:18px;top:16px;font-size:12px;font-weight:700;color:#8E8E93">iCloud</div>${[['All iCloud','36'],['Notes','12'],['Keynote','4'],['Ideas','9']].map(([a,b],i)=>`<div style="position:absolute;left:10px;right:10px;top:${40+i*34}px;height:30px;border-radius:7px;${i===2?'background:rgba(255,255,255,.12);':''}display:flex;align-items:center;gap:9px;padding:0 9px;font-size:14px;font-weight:550"><svg width="18" height="16" viewBox="0 0 24 20"><path d="M2 4a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="none" stroke="${C.acc}" stroke-width="2"/></svg>${a}<span style="margin-left:auto;color:#8E8E93;font-weight:500">${b}</span></div>`).join('')}`;
+const LIST=el('div','abs',page);css(LIST,{top:0,width:'270px',height:'760px',background:C.list,borderRight:'1px solid #333'});
+LIST.innerHTML=[['Keynote — September','9:41 AM','Rehearse the demo…'],['Hardware lineup','Yesterday','iPhone, Watch, AirPods'],['Stage directions','Thursday','Walk to the table…'],['Press notes','Wednesday','Embargo lifts at 10'] ].map(([a,b,c],i)=>`<div style="position:absolute;left:10px;right:10px;top:${12+i*74}px;height:66px;border-radius:9px;padding:10px 12px;${i===0?`background:${C.acc};color:#1C1C1E;`:''}"><div style="font-size:14px;font-weight:700;white-space:nowrap">${a}</div><div style="font-size:12px;margin-top:3px;white-space:nowrap;${i===0?'color:#3A3000':'color:#8E8E93'}"><b style="font-weight:650">${b}</b>&nbsp;&nbsp;${c}</div></div>`).join('');
+const ED=el('div','abs',page);css(ED,{top:0,height:'1200px',overflow:'visible'});
+const IOSBAR=el('div','abs',ED);css(IOSBAR,{left:0,top:0,height:'40px',width:'100%',color:C.acc,fontSize:'17px',fontWeight:550});
+IOSBAR.innerHTML=`<div style="position:absolute;left:12px;top:8px;display:flex;align-items:center;gap:4px"><svg width="12" height="20" viewBox="0 0 12 20"><path d="M10 2L3 10l7 8" stroke="${C.acc}" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Notes</div>
+ <div style="position:absolute;right:16px;top:8px;display:flex;gap:20px"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 4v11M8 8l4-4 4 4M6 13v6h12v-6" stroke="${C.acc}" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="${C.acc}" stroke-width="2.2" fill="none"/><circle cx="8" cy="12" r="1.4" fill="${C.acc}"/><circle cx="12" cy="12" r="1.4" fill="${C.acc}"/><circle cx="16" cy="12" r="1.4" fill="${C.acc}"/></svg></div>`;
+const DATE=el('div','abs',ED,'September 9, 2026 at 9:41 AM');css(DATE,{fontSize:'12px',fontWeight:500,color:C.gray,whiteSpace:'nowrap',transformOrigin:'0 0'});
+const TITLE=el('div','abs tl',ED,'Keynote — September');css(TITLE,{fontSize:'100px',fontWeight:760,letterSpacing:'-0.03em',lineHeight:1,whiteSpace:'nowrap'});
+const IMG=el('div','abs',ED);css(IMG,{borderRadius:'14px',overflow:'hidden',background:'radial-gradient(60% 80% at 70% 50%,#3A3936 0%,#151515 70%)'});
+IMG.innerHTML=`<div class="ph abs" style="width:120px;height:250px;border-radius:26px;background:linear-gradient(160deg,#5A5854,#2E2D2B);box-shadow:inset 0 0 0 2px rgba(255,255,255,.14),0 20px 30px rgba(0,0,0,.5)">
+  <div style="position:absolute;left:8px;top:8px;width:54px;height:54px;border-radius:16px;background:#45433F">${[[5,5],[5,30],[29,17]].map(([x,y])=>`<i style="position:absolute;left:${x}px;top:${y}px;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3E5468,#000 70%);box-shadow:0 0 0 2px #2A2A2D"></i>`).join('')}</div>
+  <div style="position:absolute;left:0;right:0;top:110px;text-align:center">${appleSVG(30,'#6A6864')}</div></div>
+ <div class="cap abs" style="font-size:13px;font-weight:650;color:#D1D1D6;white-space:nowrap">iPhone — hero shot</div>`;
+const ITEMS=['Rehearse the demo','iPhone reveal','One more thing…','Show Continuity Drag'];
+const ROWS=ITEMS.map((txt,i)=>{const r=el('div','abs',ED);css(r,{height:'36px',whiteSpace:'nowrap'});
+  r.innerHTML=`<div class="hl abs" style="left:-10px;right:-10px;top:-4px;bottom:-4px;border-radius:9px;background:${C.acc};opacity:0"></div><div class="cb abs" style="left:0;top:7px;width:22px;height:22px;border-radius:50%;border:2px solid #6E6E73"></div>
+   <svg class="ck abs" style="left:0;top:7px;opacity:0" width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="11" fill="${C.acc}"/><path d="M6.5 11.5l3 3 6-6.5" stroke="#1C1C1E" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+   <div class="tx abs" style="left:34px;top:6px;font-size:18px;font-weight:500;color:${C.text}">${i===3?'':txt}</div>`;return r;});
+const caret=el('div','abs',ROWS[3]);css(caret,{top:'6px',width:'2.5px',height:'24px',borderRadius:'2px',background:C.acc});
+// iOS keyboard (dark)
+const KB=el('div','abs',DEV.frame);css(KB,{left:0,right:0,bottom:0,height:'300px',background:'rgba(43,43,46,.98)'});
+const KEYMAP={};{const rows=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];const kw=33.5,gap=5.4;rows.forEach((r,ri)=>{const off=ri===0?4:ri===1?21:58;[...r].forEach((ch,i)=>{const d=el('div','abs',KB);css(d,{left:f2(off+i*(kw+gap))+'px',top:f2(10+ri*58)+'px',width:kw+'px',height:'46px',borderRadius:'7px',background:'#6B6B6F',color:'#fff',fontSize:'22px',fontWeight:450,display:'flex',alignItems:'center',justifyContent:'center',boxShadow:'0 1px 0 #1C1C1E'});d.textContent=ch;KEYMAP[ch]=d;});});
+ [[4,'⇧',46],[340,'⌫',46]].forEach(([x,t,w])=>{const d=el('div','abs',KB);css(d,{left:x+'px',top:'126px',width:w+'px',height:'46px',borderRadius:'7px',background:'#46464A',color:'#fff',fontSize:'18px',display:'flex',alignItems:'center',justifyContent:'center'});d.textContent=t;});
+ const n=el('div','abs',KB);css(n,{left:'4px',top:'184px',width:'88px',height:'46px',borderRadius:'7px',background:'#46464A',color:'#fff',fontSize:'16px',display:'flex',alignItems:'center',justifyContent:'center'});n.textContent='123';
+ const sp=el('div','abs',KB);css(sp,{left:'98px',top:'184px',width:'190px',height:'46px',borderRadius:'7px',background:'#6B6B6F',color:'#fff',fontSize:'16px',display:'flex',alignItems:'center',justifyContent:'center'});sp.textContent='space';KEYMAP[' ']=sp;
+ const rt=el('div','abs',KB);css(rt,{left:'294px',top:'184px',width:'92px',height:'46px',borderRadius:'7px',background:'#46464A',color:'#fff',fontSize:'16px',display:'flex',alignItems:'center',justifyContent:'center'});rt.textContent='return';}
+const POP=el('div','abs',document.createElement('div'));css(POP,{width:'54px',height:'100px',borderRadius:'12px 12px 10px 10px',background:'#7A7A7E',color:'#fff',fontSize:'36px',fontWeight:450,display:'flex',alignItems:'flex-start',justifyContent:'center',paddingTop:'10px',boxShadow:'0 6px 14px rgba(0,0,0,.45)'});
+const touch=el('div','abs',DEV.frame);css(touch,{left:'0px',top:'0px',width:'54px',height:'54px',borderRadius:'50%',background:'rgba(255,255,255,.28)',border:'2px solid rgba(255,255,255,.85)',boxShadow:'0 2px 10px rgba(0,0,0,.35)',zIndex:5});
+
+// ================= overlays: light, title, end card =================
+const DARK=el('div','layer',ST.ovl);DARK.style.background='#000';
+const TITLE1=M.kText(ST.ovl,[['Continuity','Drag']],{size:150,color:C.text,ls:'-0.045em'});
+const PRE=M.kText(ST.ovl,[['Introducing']],{size:40,color:C.gray,weight:560,ls:'-0.01em'});
+const ENDL=el('div','abs',ST.ovl,appleSVG(120,C.text));
+const END1=M.kText(ST.ovl,[['Continuity','Drag.']],{size:112,color:C.text,ls:'-0.045em'});
+const END2=M.kText(ST.ovl,[['Drag','from','Mac.','Continue','on','iPhone.']],{size:36,color:C.gray,weight:560,ls:'-0.01em'});
+const END3=el('div','abs',ST.ovl,'FEATURE CONCEPT');css(END3,{fontSize:'15px',fontWeight:700,letterSpacing:'.2em',color:'#6E6E73',whiteSpace:'nowrap'});
+
+// ================= timeline =================
+const MAC_C={sx:680,sy:410}, WD=960, HD=600;
+function winAt(t){
+  // phase A: on the Mac screen; drag right
+  const da=E.in(P(t,3.18,3.6)); let sx=lerp(MAC_C.sx,MAC_C.sx+100,da), sy=lerp(MAC_C.sy,MAC_C.sy-20,da);
+  const mac=scrToWorld(sx,sy), ph=phoneFace();
+  const u=E.io(P(t,3.6,4.6)), m=E.io(P(t,3.72,4.5));
+  const v=E.io(P(t,7.85,8.95)), mv=E.io(P(t,7.9,8.75));
+  const back=scrToWorld(MAC_C.sx,MAC_C.sy);
+  const go=u*(1-v), mm=m*(1-mv);
+  const from=t<6?mac:back;
+  let x=lerp(from.x,ph.x,go), y=lerp(from.y,ph.y,go), z=lerp(from.z,ph.z,go);
+  const arc=Math.sin(Math.PI*(t<6?u:v)); z+=260*arc; y-=90*arc;
+  const W=lerp(WD,390,mm), H=lerp(HD,844,mm), s=lerp(1,PS,mm), R=lerp(12,55,mm);
+  const rx=lerp(TH,0,go)+(t<6?-8:8)*arc, ry=lerp(0,PRY,go)+(t<6?-18:18)*arc;
+  const lift=t>3.16&&t<3.62?.02*E.out(P(t,3.16,3.3)):0;
+  const dock=t>4.6&&t<5.2?.006*Math.exp(-(t-4.6)*8)*Math.sin((t-4.6)*24):0, dock2=t>8.95&&t<9.6?.01*Math.exp(-(t-8.95)*8)*Math.sin((t-8.95)*24):0;
+  return {x,y,z,W,H,s:s*(1+lift-dock-dock2),R,rx,ry,mm,flying:(u>0&&u<1)||(v>0&&v<1)};}
+let TW=0;
+function targets(t){const F=winAt(t), W=F.W, mob=W<720?1:0, o={};
+  o['side.x']=mob?-240:0; o['list.x']=mob?-300:220; o['ed.x']=mob?0:490; o['ed.w']=mob?W:W-490; o['mob']=mob;
+  const pad=mob?20:28, ew=o['ed.w']-2*pad, ts=Math.min(mob?30:32,ew/(TW/100)*.98);
+  o['pad']=pad; o['date.y']=mob?92:18; o['ti.y']=mob?50:44; o['ti.s']=ts/100;
+  o['img.y']=mob?118:o['ti.y']+ts+18; o['img.w']=ew; o['img.h']=mob?200:150;
+  const ry=o['img.y']+o['img.h']+18; for(let i=0;i<4;i++)o[`r${i}.y`]=ry+i*(mob?46:40);
+  return o;}
+let L=null;
+function camRaw(t){const K=a=>kf(t,a);return {
+  tx:K([[0,-150],[2.7,-150],[3.1,-80,E.io],[3.6,260,E.io],[4.6,1000,E.io],[7.7,1000],[8.45,420,E.io],[9.0,-110,E.io],[9.7,230,E.io],[10.7,230],[11.5,420,E.io],[12.4,420]]),
+  ty:K([[0,-60],[2.7,-90],[3.1,-300,E.io],[3.6,-170,E.io],[4.6,50,E.io],[5.5,105,E.io],[7.0,95],[7.7,55,E.io],[8.45,-80,E.io],[9.0,-90,E.io],[9.7,-310,E.io],[10.7,-300],[11.5,60,E.io]]),
+  d:K([[0,-420],[1.2,-330],[2.7,-120,E.io],[3.1,430,E.io],[3.6,60,E.io],[4.6,560,E.io],[5.5,610,E.io],[7.7,560,E.sine],[8.45,-180,E.io],[9.0,250,E.io],[9.7,560,E.io],[10.7,520],[11.5,-420,E.io],[12.4,-330,E.sine]]),
+  yaw:K([[0,168],[1.1,162],[2.7,0,E.io2],[3.1,4,E.io],[3.6,-12,E.io],[4.6,20,E.io],[5.5,30,E.io],[7.7,8,E.sine],[8.45,-8,E.io],[9.0,0,E.io],[9.7,5,E.io],[10.7,-2],[11.5,-16,E.io],[12.4,6,E.sine]]),
+  pitch:K([[0,-12],[2.7,-5,E.io],[3.1,2,E.io],[3.6,-12,E.io],[4.6,3,E.io],[5.5,-3],[7.7,4],[8.45,-12,E.io],[9.0,-3,E.io],[9.7,2,E.io],[11.5,10,E.io],[12.4,7]]),
+  roll:.8*Math.sin(t*.7)};}
+const TYPE0=5.62, TCH=.052, TXT=ITEMS[3];
+function setup(){
+  TITLE.style.fontSize='100px'; TW=TITLE.offsetWidth; L=M.layoutSim(targets,{T:DUR+.4});
+  M.placeK(PRE,960,420,'center'); M.placeK(TITLE1,960,530,'center');
+  ENDL.style.left='900px'; ENDL.style.top='250px'; M.placeK(END1,960,480,'center'); M.placeK(END2,960,575,'center');
+  END3.style.left=f2(960-END3.offsetWidth/2)+'px'; END3.style.top='640px';}
+function onWin(F,x,y){const a=F.ry*Math.PI/180;const dx=(x-F.W/2)*F.s, dy=(y-F.H/2)*F.s;return {x:F.x+dx*Math.cos(a),y:F.y+dy,z:F.z-dx*Math.sin(a)};}
+// ================= render =================
+function render(t){
+  if(!L)setup();
+  const c=sm(camRaw,t); ST.setCamera(c);
+  // shadows + floor
+  const fg=ST.proj(400,HY+26,350); S(floorGlow,{x:fg.x-1300,y:fg.y-350,s:fg.k});
+  const sm1=ST.proj(MX,HY+26,440); S(shMac,{x:sm1.x-850,y:sm1.y-210,s:sm1.k,o:.9});
+  const sp1=ST.proj(PX,HY+26,PZ); S(shPh,{x:sp1.x-260,y:sp1.y-80,s:sp1.k,o:.9});
+  // specular sweeps follow the camera
+  lidBack.querySelector('.lb').style.backgroundPosition=`${f2(50+(c.yaw-160)*2.4)}% 0`; lidGlare.style.backgroundPosition=`${f2(50+c.yaw*3)}% 0`;
+  pBack.querySelector('.pb').style.backgroundPosition=`${f2(50+(c.yaw+PRY)*2.2)}% 0`; pGlare.style.backgroundPosition=`${f2(50+(c.yaw+PRY)*2.6)}% 0`;
+  // ---- Mac screen UI
+  const mc=t<3.62?[kf(t,[[2.7,980],[3.08,MAC_C.sx+20,E.io],[3.18,MAC_C.sx+20],[3.6,MAC_C.sx+120,E.in]]),kf(t,[[2.7,560],[3.08,128,E.io],[3.18,128],[3.6,108,E.in]])]:[MAC_C.sx+120+40*E.out(P(t,3.62,3.9)),108+30*E.out(P(t,3.62,3.9))];
+  show(mcur,t>2.7&&t<4.0); if(t>2.7&&t<4.0){S(mcur,{x:mc[0],y:mc[1],s:1-.12*Math.max(bell(t,3.17,.06),t>3.18&&t<3.6?1:0),o:clamp((t-2.7)/.1)*(1-P(t,3.75,4.0))});}
+  const bn=t>9.5&&t<11.2; show(banner,bn); if(bn){const bi=clamp(spring(t-9.5,2.4,.62),0,1.1),bo=E.in2(P(t,10.9,11.2)); S(banner,{x:(1-bi)*400+bo*400,o:clamp((t-9.5)/.1)*(1-bo)});}
+  // ---- the window
+  HOME.style.opacity=f2(1-E.io(P(t,4.52,4.6))*(1-E.io(P(t,7.86,7.96))));
+  const F=winAt(t), l=k=>L(k,t);
+  DEV.render({W:F.W,H:F.H,X0:-F.W/2,Y0:-F.H/2,R:F.R,phone:0,s:1,scroll:150*E.io(P(t,5.3,5.55))*(1-E.io(P(t,6.82,7.05))),shadow:F.flying?.9:.25,pageOpacity:1});
+  DEV.g.style.transform=tf({x:F.x,y:F.y,z:F.z,rx:F.rx,ry:F.ry,s:F.s});
+  DEV.bar.style.opacity=f2(1-clamp(F.mm*1.6)); DEV.frame.style.boxShadow=F.flying?'0 60px 120px -30px rgba(0,0,0,.9)':'none';
+  const mob=l('mob');
+  css(SIDE,{left:f2(l('side.x'))+'px',opacity:f2(clamp(1+l('side.x')/240))}); css(LIST,{left:f2(l('list.x'))+'px',opacity:f2(clamp(1-(220-l('list.x'))/300))});
+  css(ED,{left:f2(l('ed.x'))+'px',width:f2(l('ed.w'))+'px'}); IOSBAR.style.opacity=f2(clamp(mob*1.2-.1)); show(IOSBAR,mob>.02);
+  const pad=l('pad'); S(DATE,{x:mob>.5?pad:l('ed.w')/2-DATE.offsetWidth/2,y:l('date.y'),o:1});
+  S(TITLE,{x:pad,y:l('ti.y'),s:l('ti.s')});
+  css(IMG,{width:f2(l('img.w'))+'px',height:f2(l('img.h'))+'px'}); S(IMG,{x:pad,y:l('img.y')});
+  {const iw=l('img.w'),ih=l('img.h'); const ph=IMG.querySelector('.ph'); const k=ih/250*.78; S(ph,{x:iw*.62-60,y:ih/2-125,s:k,rz:-12+3*Math.sin(t*1.3)}); S(IMG.querySelector('.cap'),{x:16,y:ih-28});}
+  const typed=Math.max(0,Math.min(TXT.length,Math.floor((t-TYPE0)/TCH)));
+  ROWS.forEach((r,i)=>{const shown=i<3||t>5.45; const d=i<3?{s:1,o:1}:M.drop(t,5.45); css(r,{width:f2(l('ed.w')-2*pad)+'px'}); S(r,{x:pad,y:l(`r${i}.y`),s:d.s,o:d.o*(shown?1:0)});
+    if(i===1){const ck=E.out(P(t,7.08,7.22)); r.querySelector('.ck').style.opacity=f2(ck); S(r.querySelector('.ck'),{s:lerp(.4,1,ck)*(1+.15*bell(t,7.18,.1))}); r.querySelector('.tx').style.color=t>7.12?C.gray:C.text;}
+    if(i===3){const tx=r.querySelector('.tx'),s2=TXT.slice(0,typed); if(tx.textContent!==s2)tx.textContent=s2; r.querySelector('.hl').style.opacity=f2(bell(t,9.55,.5)*.25);}});
+  {const cOn=t>5.5&&t<6.95; show(caret,cOn); if(cOn){caret.style.left=f2(34+ROWS[3].querySelector('.tx').offsetWidth+2)+'px';caret.style.opacity=f2(Math.sin(t*24)>-.4?1:.2);}}
+  const kb=E.out2(P(t,5.28,5.5))*(1-E.in2(P(t,6.85,7.05))); show(KB,kb>.001);
+  if(kb>0){S(KB,{y:(1-kb)*310}); const ci=Math.floor((t-TYPE0)/TCH), fr=(t-TYPE0)/TCH-ci; Object.values(KEYMAP).forEach(k=>k.style.background=k.textContent==='space'?'#6B6B6F':'#6B6B6F');
+    Object.values(KEYMAP).forEach(k=>{k.style.transform='none';});
+    const on=ci>=0&&ci<TXT.length&&fr<.7;
+    if(on){const k=KEYMAP[TXT[ci].toUpperCase()]; if(k){const pr=Math.sin(Math.PI*fr/.7); k.style.background=mix('#6B6B6F','#A5A5AA',pr); k.style.transform=`translateY(${f2(pr*1.5)}px) scale(${f2(1-.04*pr)})`;}}}
+  // touch (tap check, swipe up)
+  const tapA=bell(t,7.12,.13), sw=P(t,7.45,7.75), swA=bell(t,7.6,.18); const tOn=(tapA>0||swA>0)&&t<7.85; show(touch,tOn);
+  if(tOn){const sc=150*E.io(P(t,5.3,5.55))*(1-E.io(P(t,6.82,7.05))); const px=tapA>0?l('ed.x')+pad+11:195, py=tapA>0?44+l('r1.y')+18-sc:lerp(790,560,E.io(sw)); S(touch,{x:px-27,y:py-27,o:Math.max(tapA,swA),s:.85+.15*Math.max(tapA,swA)});}
+  // ---- light: reveal + lights-out, title + end card
+  const open=E.io(P(t,1.3,2.45)), close=E.io(P(t,11.5,12.1));
+  const R=lerp(0,2300,open)*(1-close);
+  const mk=R<220?'none':`radial-gradient(circle at 50% 55%,transparent ${f2(Math.max(0,R-650))}px,#000 ${f2(R)}px)`; DARK.style.webkitMaskImage=DARK.style.maskImage=mk;
+  M.kAnim(PRE,t,[.18],1.0,{stag:.02,dy:.4}); M.kAnim(TITLE1,t,[.3,.48],1.02,{stag:.03,dy:.45});
+  show(PRE.box,t<1.4); show(TITLE1.box,t<1.4);
+  const eOn=t>12.2; show(ENDL,eOn); show(END1.box,eOn); show(END2.box,eOn); show(END3,eOn);
+  if(eOn){const lp=clamp(spring(t-12.25,2.0,.62),0,1.1); S(ENDL,{s:lerp(.7,1,lp),o:clamp((t-12.25)/.25),blur:Math.max(0,8*(1-(t-12.25)/.3))});
+    M.kAnim(END1,t,[12.75,12.95],undefined,{stag:.03,dy:.4}); M.kAnim(END2,t,[13.35,13.4,13.45,13.6,13.65,13.7],undefined,{stag:.008,dy:.6}); S(END3,{y:(1-E.out(P(t,13.9,14.2)))*8,o:E.out(P(t,13.9,14.2))});}
+  ST.tickGrain(t);
+}
+window.render=render; window.DURATION=DUR;
+window.ready=document.fonts.ready.then(()=>new Promise(r=>setTimeout(r,200))).then(()=>{render(0);return true;});
+</script>
+</body>
+</html>

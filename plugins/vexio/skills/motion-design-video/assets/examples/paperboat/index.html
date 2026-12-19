@@ -1,0 +1,133 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Paperboat</title>
+<style>
+@font-face{font-family:"IT";src:url(node_modules/@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2) format("woff2");font-weight:100 900;}
+body{font-family:"IT",-apple-system,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;color:#111}
+.word{position:absolute;left:0;top:0;font-size:100px;font-weight:720;letter-spacing:-0.05em;line-height:1;white-space:nowrap;transform-origin:0 0}
+</style>
+<script>const q=new URLSearchParams(location.search); window.VW=+(q.get('w')||1920); window.VH=+(q.get('h')||1080);</script>
+<script src="engine.js"></script>
+</head>
+<body>
+<script>
+const {clamp,lerp,P,E,spring,kf,bell,f2,sm,S,el,css,show,group,mix}=M;
+// ============ CONFIG ============
+const CFG={brand:'Paperboat',url:'paperboat.site/you',tagline:['Notes','to','website.'],
+  C:{paper:'#ECEBE6',ink:'#111111',acc:'#3B5BFF',white:'#FFFFFF',gray:'#77756F',soft:'#F4F3EF',line:'#DEDCD5'},DUR:5.0};
+const C=CFG.C;
+// ============ STAGE ============
+const ST=M.stage({per:2000,bg:C.paper,grain:.05});
+ST.bg.style.background=`radial-gradient(ellipse at 50% 45%,#F2F1EC 0%,${C.paper} 55%,#E2E0D9 100%)`;
+const GRID=M.dotGrid(ST.bg,{});
+const vig=el('div','layer',ST.root);vig.style.background='radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 55%,rgba(60,50,40,.10) 100%)';ST.root.insertBefore(vig,ST.ovl);
+const DEV=M.device(ST.world,{ink:C.ink,accent:C.acc,url:CFG.url,gray:C.gray,line:C.line});
+const page=DEV.page;
+const WD=1280,HD=760,X0=-WD/2,Y0=-HD/2;
+// ============ PAGE ============
+// concept mark: a folded paper boat (hull + two sails), 3 parts so it can assemble
+const MARK_SPEC={parts:[{svg:'<path d="M10 62 H90 L76 84 H24 Z"/>'},{svg:'<path d="M53 10 L53 56 L84 56 Z"/>'},{svg:'<path d="M47 22 L47 56 L20 56 Z"/>',o:.55}]};
+const markSVG=(s,c)=>M.markSVG(MARK_SPEC,s,c);
+const logo=el('div','abs',page,`<div style="display:flex;align-items:center;gap:9px;font-size:21px;font-weight:750;letter-spacing:-0.03em">${markSVG(24,C.acc)}${CFG.brand}</div>`);
+const navBtn=el('div','abs',page);css(navBtn,{width:'112px',height:'38px',borderRadius:'19px',background:C.ink,color:'#fff',fontSize:'15px',fontWeight:650,display:'flex',alignItems:'center',justifyContent:'center',gap:'7px'});
+navBtn.innerHTML=`<svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M12 3a9 9 0 0 1 0 18z" fill="#fff"/></svg>Design`;
+const HL=[['Notes',C.ink],['to',C.ink],['website.',C.acc]].map(([w,c])=>{const d=el('div','word',page);d.textContent=w;d.style.color=c;return d;});
+const caret=el('div','abs',page);css(caret,{width:'6px',height:'88px',borderRadius:'3px',background:C.acc});
+const sub=el('div','abs',page,'Write in plain notes.<br>Get a beautiful site.');css(sub,{fontSize:'23px',fontWeight:500,lineHeight:'1.3',color:C.gray,whiteSpace:'nowrap',transformOrigin:'0 0'});
+const btn=el('div','abs',page);css(btn,{overflow:'hidden',borderRadius:'31px'});
+btn.innerHTML=`<div class="abs" style="inset:0;background:${C.ink}"></div><div class="b1 abs" style="inset:0;background:${C.acc}"></div><div class="abs" style="inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:19px;font-weight:650">Read the blog →</div>`;
+const art=el('div','abs',page);css(art,{background:C.soft,borderRadius:'22px',overflow:'hidden'});
+art.innerHTML=`<div class="ac abs" style="border-radius:50%;background:${C.acc}"></div><svg class="aa abs" viewBox="0 0 200 200" style="overflow:visible"><path d="M20 100 A80 80 0 0 1 100 20" fill="none" stroke="${C.ink}" stroke-width="16" stroke-linecap="round"/></svg><div class="as abs" style="background:${C.ink};border-radius:10px"></div>`;
+const NOTES=[['Morning pages','Mar 3 · 2 min read'],['On small boats','Mar 9 · 4 min read'],['Field notes','Mar 14 · 3 min read']].map(([a,b],i)=>{const d=el('div','abs',page);css(d,{background:C.soft,borderRadius:'16px',overflow:'hidden'});
+  d.innerHTML=`<div style="position:absolute;left:20px;top:50%;margin-top:-18px;width:36px;height:36px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${i===0?C.acc:C.ink}" stroke-width="2.4" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h9"/></svg></div>
+  <div style="position:absolute;left:72px;top:50%;margin-top:-21px;font-size:19px;font-weight:700;letter-spacing:-0.02em;white-space:nowrap">${a}</div><div style="position:absolute;left:72px;top:50%;margin-top:3px;font-size:14px;color:${C.gray};white-space:nowrap">${b}</div>`;return d;});
+// ============ CANVAS UI: step chip, publish pill, burst ============
+const chip=el('div','',ST.world);css(chip,{position:'absolute',left:'0px',top:'0px',height:'48px',borderRadius:'24px',background:C.ink,color:'#fff',display:'flex',alignItems:'center',gap:'10px',padding:'0 20px 0 8px',fontSize:'19px',fontWeight:700,whiteSpace:'nowrap',overflow:'hidden',transformOrigin:'0 50%'});
+chip.innerHTML=`<span class="cn" style="display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:17px;background:${C.acc};font-size:15px;font-variant-numeric:tabular-nums">01</span><span class="cl">Write</span>`;
+const STEPS=[[0,'01','Write'],[1.35,'02','Design'],[2.45,'03','Publish']];
+const PUB=group(ST.world);const pub=el('div','',PUB);css(pub,{left:0,top:0,overflow:'hidden',background:C.ink,color:'#fff',boxShadow:'0 24px 40px -20px rgba(40,30,20,.45)'});
+pub.innerHTML=`<div class="pt abs" style="left:0;top:0;width:190px;height:58px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:19px;font-weight:700">Publish<svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6" stroke="#fff" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+ <svg class="pr abs" width="58" height="58" viewBox="0 0 58 58" style="left:0;top:0;transform-origin:29px 29px"><circle cx="29" cy="29" r="17" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="4"/><circle class="prc" cx="29" cy="29" r="17" fill="none" stroke="${C.acc}" stroke-width="4" stroke-linecap="round" transform="rotate(-90 29 29)" stroke-dasharray="106.8" stroke-dashoffset="106.8"/></svg>
+ <svg class="pc abs" width="58" height="58" viewBox="0 0 58 58" style="left:0;top:0"><path class="pcp" d="M19 30l7 7 13-15" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="34" stroke-dashoffset="34"/></svg>
+ <div class="pu abs" style="left:0;top:0;height:58px;display:flex;align-items:center;gap:12px;padding-left:22px;white-space:nowrap;font-size:19px;font-weight:650;color:${C.ink}"><i class="ld" style="display:block;width:11px;height:11px;border-radius:50%;background:${C.acc}"></i>${CFG.url}<span style="font-size:13px;font-weight:700;color:${C.acc};letter-spacing:.06em;margin-left:4px">LIVE</span></div>`;
+const PX=690, PY=-HD/2+12;
+const BURST=[...Array(10)].map(()=>{const d=el('div','',ST.world);css(d,{position:'absolute',left:'0px',top:'0px',width:'26px',height:'5px',borderRadius:'3px',background:C.acc});return d;});
+// ============ END CARD ============
+const MARK=M.markLayer(DEV.tileLayer,MARK_SPEC,{size:150,color:'#fff'});
+const WMg=group(ST.world); const WMT=M.kText(WMg,[[CFG.brand]],{size:150,ls:'-0.055em'}); const WMS=M.kText(WMg,[CFG.tagline],{size:40,color:C.gray,weight:560,ls:'-0.015em'});
+const CUR=M.cursor(ST.world,{ink:C.ink,accent:C.acc});
+
+// ============ TIMELINE ============
+const DESIGN=1.42;
+function frameAt(t){let W=WD,H=HD,R=14; const tile=E.io2(P(t,3.45,3.85)); if(tile>0){W=lerp(W,240,tile);H=lerp(H,240,tile);R=lerp(R,62,tile);}
+  const shift=E.io3(P(t,4.05,4.45)); return {W,H,R,tile,cx:-330*shift};}
+let WW=[];
+function targets(t){const o={},Pd=64,W=WD, lh=98, top=96;
+  o['w0.x']=Pd;o['w0.y']=top;o['w1.x']=Pd+WW[0]+24;o['w1.y']=top;o['w2.x']=Pd;o['w2.y']=top+lh;
+  o['sub.y']=top+2*lh+16; o['btn.y']=o['sub.y']+86;
+  o['art.x']=t>=DESIGN?W*.56:W+40; o['art.y']=86; o['art.w']=W*.44-Pd; o['art.h']=370;
+  for(let i=0;i<3;i++){ const des=t>=DESIGN+.03+(2-i)*.09; if(!des){o[`n${i}.x`]=Pd;o[`n${i}.y`]=o['sub.y']+86+i*76;o[`n${i}.w`]=560;o[`n${i}.h`]=64;}
+    else{const cw=(W-2*Pd-48)/3;o[`n${i}.x`]=Pd+i*(cw+24);o[`n${i}.y`]=500;o[`n${i}.w`]=cw;o[`n${i}.h`]=118;}}
+  return o;}
+let L=null;
+function camRaw(t){return {
+  tx:kf(t,[[0,0],[.4,0],[.95,-260,E.io],[1.2,-200],[1.42,250,E.io],[1.95,60,E.io],[2.35,120],[2.7,360,E.io],[3.35,330],[3.8,0,E.io],[4.45,-40,E.io]]),
+  ty:kf(t,[[0,0],[.95,-120,E.io],[1.42,-170,E.io],[1.95,0,E.io],[2.7,-220,E.io],[3.35,-210],[3.8,0,E.io]]),
+  d:kf(t,[[0,560],[.42,-40,E.io],[.95,330,E.io],[1.42,240,E.io],[1.95,-60,E.io],[2.7,360,E.io],[3.35,330],[3.8,150,E.io],[4.45,190,E.io],[5,250,E.sine]]),
+  yaw:kf(t,[[0,9],[.42,-4,E.io],[.95,6,E.io],[1.42,-5,E.io],[1.95,3,E.io],[2.7,-7,E.io],[3.8,-7,E.io],[4.3,4,E.io],[5,-2,E.sine]]),
+  pitch:kf(t,[[0,-7],[.42,4,E.io],[.95,-3,E.io],[1.42,4,E.io],[1.95,-2,E.io],[2.7,4,E.io],[3.8,3,E.io],[5,-1]]),
+  roll:1.2*Math.sin(t*.9)};}
+function setup(){
+  WW=HL.map(w=>w.offsetWidth); L=M.layoutSim(targets,{T:CFG.DUR+.4});
+  const nb=[X0+WD-64-56,Y0+44+22+19];
+  CUR.setPath([[0,420,330],[.45,X0+64+WW[0]+WW[1]+60,Y0+44+96+150],[.95,X0+64+WW[2]+40,Y0+44+96+150],[1.25,...nb],[1.38,...nb],[1.7,nb[0]+60,nb[1]+140],[2.3,PX+150,PY+150],[2.62,PX+120,PY+30],[2.74,PX+120,PY+30],[3.2,PX+260,PY+170]]);
+  CUR.setClicks([1.35,2.68]); CUR.setLabels([[0,'Write'],[1.3,'Design'],[2.4,'Publish']]); CUR.setVisible([[.3,3.3]]);
+  WMT.box.style.left='0px';WMT.box.style.top='-108px';WMS.box.style.left='6px';WMS.box.style.top='62px';
+}
+// ============ RENDER ============
+function render(t){
+  if(!L)setup();
+  ST.setCamera(sm(camRaw,t)); GRID.update(ST);
+  const F=frameAt(t), ent=spring(t-.02,2.4,.62);
+  DEV.render({W:F.W,H:F.H,X0:F.cx-F.W/2,Y0:-F.H/2,R:F.R,tile:F.tile,s:lerp(.9,1,clamp(ent,0,1.1)),pageOpacity:1-E.io(P(t,3.35,3.6)),sheenP:P(t,4.35,4.95),ry:F.tile>0?3*Math.sin(t*1.4):0});
+  DEV.g.style.opacity=f2(clamp(t/.12));
+  const l=k=>L(k,t);
+  let d=M.drop(t,.22); S(logo,{x:64,y:22,s:d.s,o:d.o}); S(navBtn,{x:WD-64-112,y:16,s:d.s*(1-.06*bell(t,1.35,.08)),o:d.o});
+  navBtn.style.background=t>1.35?mix(C.ink,C.acc,E.out(P(t,1.35,1.5))):C.ink;
+  HL.forEach((w,i)=>{const dt=t-(.42+i*.13),p=spring(dt,2.8,.6);show(w,dt>0);if(dt>0)S(w,{x:l(`w${i}.x`),y:l(`w${i}.y`)+(1-p)*40,s:lerp(.9,1,clamp(p,0,1.1)),o:clamp(dt/.08),blur:Math.max(0,10*(1-dt/.16))});});
+  const ci=Math.min(2,Math.floor((t-.42)/.13)); const cOn=t>.4&&t<1.05; show(caret,cOn);
+  if(cOn){const cx=ci<0?64:l(`w${Math.max(0,ci)}.x`)+WW[Math.max(0,ci)]+8, cy=ci<2?96+6:96+98+6; S(caret,{x:cx,y:cy,o:(Math.sin(t*28)>-.3?1:.25)*(1-P(t,.95,1.05))});}
+  const sr=E.out(P(t,.8,1.0)); S(sub,{x:64,y:l('sub.y')+(1-sr)*10,o:sr});
+  NOTES.forEach((n,i)=>{d=M.drop(t,.95+i*.08); const dp=bell(t,DESIGN+.03+(2-i)*.09+.1,.16); css(n,{width:f2(l(`n${i}.w`))+'px',height:f2(l(`n${i}.h`))+'px'}); S(n,{x:l(`n${i}.x`),y:l(`n${i}.y`),s:d.s*(1-.1*dp),o:d.o*(1-.6*dp)});});
+  d=M.drop(t,1.62); css(btn,{width:'240px',height:'62px'}); S(btn,{x:64,y:l('btn.y'),s:d.s,o:d.o*(t>1.6?1:0)}); btn.querySelector('.b1').style.clipPath=`circle(${f2(E.io(P(t,1.7,2.0))*300)}px at 50% 50%)`;
+  {const ap=clamp(spring(t-1.5,2.4,.55),0,1.15); css(art,{width:f2(l('art.w'))+'px',height:f2(l('art.h'))+'px'}); S(art,{x:l('art.x'),y:l('art.y'),s:lerp(.85,1,ap),o:clamp((t-1.45)/.1)});
+   const aw=l('art.w'),ah=l('art.h'),mn=Math.min(aw,ah),D=mn*.74; const ac=art.querySelector('.ac'),aa=art.querySelector('.aa'),as=art.querySelector('.as');
+   css(ac,{width:f2(D)+'px',height:f2(D)+'px',left:f2(aw*.56-D/2)+'px',top:f2(ah/2-D/2)+'px'}); S(ac,{s:clamp(spring(t-1.55,2.2,.5),0,1.2)});
+   const A=D*.92; css(aa,{width:f2(A)+'px',height:f2(A)+'px',left:f2(aw*.56-A/2)+'px',top:f2(ah/2-A/2)+'px'}); S(aa,{rz:-90+90*E.out2(P(t,1.65,2.1))+t*50,o:E.out2(P(t,1.65,2.0))});
+   css(as,{width:f2(mn*.2)+'px',height:f2(mn*.2)+'px',left:f2(aw*.12)+'px',top:f2(ah*.16)+'px'}); S(as,{s:clamp(spring(t-1.7,2.6,.45),0,1.25),rz:t*40+20});}
+  // step chip (morphs label at each step)
+  const st=STEPS.filter(s=>t>=s[0]).pop(); if(chip.querySelector('.cl').textContent!==st[2]){chip.querySelector('.cn').textContent=st[1];chip.querySelector('.cl').textContent=st[2];}
+  const ch=STEPS.slice(1).reduce((m,s)=>Math.max(m,bell(t,s[0]+.05,.14)),0), cin=clamp(spring(t-.18,2.6,.55),0,1.15), cout=E.in2(P(t,3.3,3.5));
+  show(chip,t>.17&&t<3.5); S(chip,{x:F.cx+X0,y:Y0-70,z:8,s:cin*(1-.12*ch)*(1-cout),o:clamp((t-.17)/.08)*(1-cout)});
+  // publish
+  const pOn=t>2.42&&t<3.5; show(PUB,pOn);
+  if(pOn){const pin=clamp(spring(t-2.42,2.6,.55),0,1.15),out=E.in2(P(t,3.3,3.5)),m1=E.io3(P(t,2.68,2.8)),m2=E.io3(P(t,3.05,3.22));
+    css(pub,{width:f2(lerp(lerp(190,58,m1),360,m2))+'px',height:'58px',borderRadius:'29px'}); S(PUB,{x:PX,y:PY,z:24}); S(pub,{s:pin*(1-out)*(1-.08*bell(t,2.7,.07)),o:clamp((t-2.42)/.08)*(1-out)});
+    pub.querySelector('.pt').style.opacity=f2(1-m1*3); pub.querySelector('.pr').style.opacity=f2(clamp(m1*3-2)*(1-P(t,2.96,3.0)));
+    pub.querySelector('.prc').setAttribute('stroke-dashoffset',f2(106.8*(1-E.io(P(t,2.76,2.98))))); pub.querySelector('.pr').style.transform=`rotate(${f2(t*240)}deg)`;
+    pub.querySelector('.pc').style.opacity=f2(P(t,2.97,3.0)*(1-m2*3)); pub.querySelector('.pcp').setAttribute('stroke-dashoffset',f2(34*(1-E.out(P(t,2.98,3.1)))));
+    pub.style.background=t<2.97?C.ink:(t<3.05?mix(C.ink,C.acc,E.out(P(t,2.97,3.03))):mix(C.acc,'#FFFFFF',m2)); pub.querySelector('.pu').style.opacity=f2(clamp(m2*2-.8)); S(pub.querySelector('.pu'),{x:(1-m2)*20});
+    pub.querySelector('.ld').style.boxShadow=`0 0 0 ${f2(4+3*Math.sin(t*9))}px rgba(59,91,255,.25)`;}
+  const bp=P(t,2.99,3.35); BURST.forEach((b,i)=>{show(b,bp>0&&bp<1);if(bp>0&&bp<1){const a=i/10*Math.PI*2,r=40+120*E.out(bp);S(b,{x:PX+29+Math.cos(a)*r-13,y:PY+29+Math.sin(a)*r-2.5,z:24,rz:a*180/Math.PI,sx:1-bp*.6,o:1-bp});}});
+  // end card
+  show(MARK.el,t>3.78); MARK.render(t,3.8,{x:F.W/2-75,y:F.H/2-75,stag:.06});
+  const wm=t>4.1; show(WMg,wm); if(wm){S(WMg,{x:-170,y:-6}); M.kAnim(WMT,t,[4.15],undefined,{stag:.035,dy:.45}); M.kAnim(WMS,t,[4.5,4.56,4.62],undefined,{stag:.01,dy:.6});}
+  CUR.render(t); ST.tickGrain(t);
+}
+window.render=render; window.DURATION=CFG.DUR;
+window.ready=document.fonts.ready.then(()=>new Promise(r=>setTimeout(r,150))).then(()=>{render(0);return true;});
+</script>
+</body>
+</html>
