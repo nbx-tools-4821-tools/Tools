@@ -52,7 +52,7 @@ if (statSync(src).size > MAX || !playable) {
   if (statSync(review).size > MAX) { console.error("TOO LONG: could not make a review copy small enough. Use a bigger --max-mb."); process.exit(4); }
 }
 const tj = join(out, `${stem}-thumb.jpg`);
-run("ffmpeg", ["-y", "-v", "error", "-ss", String(Math.min(1, info.duration * 0.1)), "-i", src, "-frames:v", "1", "-vf", "scale=-2:120", "-q:v", "6", tj]);
+run("ffmpeg", ["-y", "-v", "error", "-ss", String(Math.max(0, info.duration * 0.45)), "-i", src, "-frames:v", "1", "-vf", "scale=-2:120", "-q:v", "6", tj]);
 const thumb = "data:image/jpeg;base64," + readFileSync(tj).toString("base64");
-try { unlinkSync(tj); } catch {}
+// the thumbnail file is kept next to the review copy (Vexio Studio uploads it)
 console.log(JSON.stringify({ review, fileName: basename(src), size: statSync(review).size, duration: +info.duration.toFixed(3), w: info.w, h: info.h, fps: info.fps, thumb }));
