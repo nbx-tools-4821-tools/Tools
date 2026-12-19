@@ -1,9 +1,10 @@
 // Gets a finished video ready for the Revision Desk artifact.
 // Usage: node prep.mjs "<video>" [--max-mb 14]
-// Prints one JSON line: {review, fileName, size, duration, w, h, fps, thumb}
+// Prints one JSON line: {review, fileName, size, duration, w, h, fps, thumb, thumbFile}
 //   review   path of the file to upload (the original if it is small enough,
 //            otherwise a lighter review copy saved next to it in .revision-desk/)
 //   thumb    a small JPEG as a data URL for the library card
+//   thumbFile a bigger JPEG kept in .revision-desk/ (upload it as the brief's cover)
 // Exit 4 (TOO LONG) if the video cannot fit in --max-mb even at a small size.
 // Needs ffmpeg and ffprobe.
 import { execFileSync } from "node:child_process";
@@ -51,8 +52,13 @@ if (statSync(src).size > MAX || !playable) {
   }
   if (statSync(review).size > MAX) { console.error("TOO LONG: could not make a review copy small enough. Use a bigger --max-mb."); process.exit(4); }
 }
-const tj = join(out, `${stem}-thumb.jpg`);
-run("ffmpeg", ["-y", "-v", "error", "-ss", String(Math.min(1, info.duration * 0.1)), "-i", src, "-frames:v", "1", "-vf", "scale=-2:120", "-q:v", "6", tj]);
-const thumb = "data:image/jpeg;base64," + readFileSync(tj).toString("base64");
-try { unlinkSync(tj); } catch {}
-console.log(JSON.stringify({ review, fileName: basename(src), size: statSync(review).size, duration: +info.duration.toFixed(3), w: info.w, h: info.h, fps: info.fps, thumb }));
+// Thumbnail from the middle of the video (the first second of a motion-design film is often still empty).
+// thumbFile (kept, 480 px) is the one to upload as the brief's cover; thumb (120 px) is a data URL for the desk card.
+const at = String(+(info.duration * 0.45).toFixed(3));
+const thumbFile = join(out, `${stem}-thumb.jpg`);
+run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", src, "-frames:v", "1", "-vf", "scale=-2:480", "-q:v", "4", thumbFile]);
+const small = join(out, `${stem}-thumb-small.jpg`);
+run("ffmpeg", ["-y", "-v", "error", "-i", thumbFile, "-vf", "scale=-2:120", "-q:v", "6", small]);
+const thumb = "data:image/jpeg;base64," + readFileSync(small).toString("base64");
+try { unlinkSync(small); } catch {}
+console.log(JSON.stringify({ review, fileName: basename(src), size: statSync(review).size, duration: +info.duration.toFixed(3), w: info.w, h: info.h, fps: info.fps, thumb, thumbFile }));
