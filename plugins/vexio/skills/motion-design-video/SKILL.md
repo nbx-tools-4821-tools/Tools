@@ -145,11 +145,11 @@ python3 <skill>/scripts/sheet.py <proj>/prev <proj>/prev_sheet.jpg --cols 10 --t
 
 Read the sheet left to right as a flip-book: is something always moving, does each beat read, is anything static
 for > 0.6 s, does the camera ever jump? Then render the user preview (4 workers in the background, 24 fps, no
-motion blur) and send it at half resolution:
+motion blur) and send it at half resolution (half the width, whatever the orientation):
 
 ```bash
 for w in 0 1 2 3; do node <skill>/scripts/render.js --page <proj>/web/index.html --out <proj>/prev24 --fps 24 --sub 1 --worker $w --workers 4 [--w/--h] & done; wait
-ffmpeg -framerate 24 -i <proj>/prev24/f_%05d.png -i <proj>/audio/mix.wav -vf scale=960:-2 -c:v libx264 -crf 24 -preset veryfast -pix_fmt yuv420p -c:a aac -b:a 160k -shortest <out>/<Name>_preview.mp4
+ffmpeg -framerate 24 -i <proj>/prev24/f_%05d.png -i <proj>/audio/mix.wav -vf scale=iw/2:-2 -c:v libx264 -crf 24 -preset veryfast -pix_fmt yuv420p -c:a aac -b:a 160k -shortest <out>/<Name>_preview.mp4
 ```
 
 Only after the user approves the preview (or asks for the "real version") do the full render.

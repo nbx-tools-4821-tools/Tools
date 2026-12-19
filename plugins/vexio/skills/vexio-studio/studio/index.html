@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <title>Vexio Studio</title>
-<meta name="vexio-version" content="1.0.0">
+<meta name="vexio-version" content="1.0.1">
 <meta name="claude:search" content="Vexio Studio is a private video studio home for the Vexio editing skills. You pick a style, fill in a short brief and Claude Code writes the full prompt and makes the video; then you review it in the built-in Revision Desk, pinning notes to exact frames. Dark, minimal app layout with project cards, a brief composer, a prompt library and a Revision Desk.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1201,7 +1201,7 @@ function buildMsg(){
   'Footage: '+(chat?'the video you made in this chat ('+(v.fileName||'video')+')':foot),'','Open notes ('+ns.length+'). Timecode is HH:MM:SS:FF, seconds in brackets:'];
  ns.forEach((n,i)=>L.push((i+1)+'. '+tc(n.a,f)+(n.b!=null?' → '+tc(n.b,f):'')+' ['+n.a.toFixed(2)+'s'+(n.b!=null?'–'+n.b.toFixed(2)+'s':'')+'] '+n.text.replace(/\s*\n\s*/g,' ')+(n.draw&&n.draw.length?' (marked on frame: '+drawArea(n.draw)+')':'')+' {note '+n.id+'}'));
  if(chat)L.push('','Change only what is listed and keep everything else as it is. Save the result as a new file, send it back to Revision Desk as V'+next+' and reply to each note with one line saying what you changed.'+(FILE?' (/vexio-studio)':''));
- else L.push('','When you start, set this version\'s status to "working". Change only what is listed and keep everything else as it is. When done, upload the new cut to the desk as an asset, add it as V'+(S.versions.reduce((m,x)=>Math.max(m,x.n||0),0)+1)+' with author "claude" and status "review", update the clip\'s vcount, status and thumb, and mark each note done with a one-line reply saying what you changed.');
+ else L.push('','When you start, set this version\'s status to "working". Change only what is listed and keep everything else as it is. When done, set this version back to "review", upload the new cut to the desk as an asset, add it as V'+(S.versions.reduce((m,x)=>Math.max(m,x.n||0),0)+1)+' with author "claude" and status "review", update the clip\'s vcount, status and thumb, and mark each note done with a one-line reply saying what you changed.');
  return L.join('\n');
 }
 async function openSend(){
