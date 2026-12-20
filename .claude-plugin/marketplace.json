@@ -9,7 +9,7 @@
       "name": "vexio",
       "source": "./plugins/vexio",
       "description": "Vexio Studio plus the three Vexio editing skills: Talking Head Style, Apple Style and Motion Design.",
-      "version": "1.0.0"
+      "version": "1.0.2"
     }
   ]
 }
